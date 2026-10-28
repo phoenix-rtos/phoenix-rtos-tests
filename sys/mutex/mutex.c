@@ -624,6 +624,61 @@ static void prio_timedLockThread(void *arg)
 }
 
 
+/* Locks mutex[0], then mutex[1] at step 3: the opposite order to prio_cycleTimedThread */
+static void prio_cycleThread(void *arg)
+{
+	if (mutexLock(prio_common.mutex[0]) < 0) {
+		prio_common.thrErrors++;
+		endthread();
+	}
+
+	prio_common.step = 1;
+
+	while ((prio_common.step < 3) && (prio_common.release == 0)) {
+	}
+
+	if (mutexLock(prio_common.mutex[1]) < 0) {
+		prio_common.thrErrors++;
+	}
+	else {
+		mutexUnlock(prio_common.mutex[1]);
+	}
+
+	mutexUnlock(prio_common.mutex[0]);
+	endthread();
+}
+
+
+/* Locks mutex[1], waits 1.5 s for mutex[0], then holds mutex[1] until step 5 */
+static void prio_cycleTimedThread(void *arg)
+{
+	int err;
+
+	if (mutexLock(prio_common.mutex[1]) < 0) {
+		prio_common.thrErrors++;
+		endthread();
+	}
+
+	prio_common.step = 2;
+
+	err = mutexLockClockWait(prio_common.mutex[0], 1500 * 1000, PH_CLOCK_RELATIVE);
+	if (err != -ETIME) {
+		prio_common.thrErrors++;
+		if (err == 0) {
+			mutexUnlock(prio_common.mutex[0]);
+		}
+	}
+
+	prio_common.step = 4;
+
+	while ((prio_common.step < 5) && (prio_common.release == 0)) {
+	}
+
+	mutexUnlock(prio_common.mutex[1]);
+	endthread();
+}
+
+
 TEST_SETUP(mutex_priority)
 {
 	memset(&prio_common, 0, sizeof(prio_common));
@@ -821,6 +876,55 @@ TEST(mutex_priority, chain_unlock)
 
 
 /*
+ * Two threads lock two mutexes in opposite order and wait for each other until one wait times out.
+ * The priority walk must stop when it comes back round the cycle, and the priority lent into the cycle
+ * must be withdrawn once the cycle is broken.
+ */
+TEST(mutex_priority, cycle)
+{
+	sched_params_t params = { .priorityBase = 4 };
+
+	/* 1. A (tid[0], priority 6) locks mutex[0] */
+	ASSERT_EQUAL_OR_RELEASE(0, prio_start(prio_cycleThread, 6, NULL));
+	ASSERT_EQUAL_OR_RELEASE(1, prio_waitStep(1));
+
+	/* 2. B (tid[1], priority 5) locks mutex[1] and blocks on mutex[0] for 1.5 s: A inherits 5 */
+	ASSERT_EQUAL_OR_RELEASE(0, prio_start(prio_cycleTimedThread, 5, NULL));
+	ASSERT_EQUAL_OR_RELEASE(5, prio_wait(prio_common.tid[0], 5));
+
+	/*
+	 * 3. The test raises A to 4, then A blocks on mutex[1]: B inherits 4, which shows that A waits
+	 * for mutex[1]. A and B now wait for each other.
+	 */
+	ASSERT_EQUAL_OR_RELEASE(0, schedSet(0, prio_common.tid[0], SCHED_RR, &params));
+	ASSERT_EQUAL_OR_RELEASE(4, prio_get(prio_common.tid[0]));
+	prio_common.step = 3;
+	ASSERT_EQUAL_OR_RELEASE(4, prio_wait(prio_common.tid[1], 4));
+
+	/*
+	 * 4. H (tid[2], priority 2) blocks on mutex[0] for 500 ms: A and B inherit 2. The walk goes
+	 * from A to B and back to A, where it must stop.
+	 */
+	ASSERT_EQUAL_OR_RELEASE(0, prio_start(prio_timedLockThread, 2, &prio_common.mutex[0]));
+	ASSERT_EQUAL_OR_RELEASE(2, prio_wait(prio_common.tid[0], 2));
+	ASSERT_EQUAL_OR_RELEASE(2, prio_get(prio_common.tid[1]));
+
+	/*
+	 * 5. B's wait times out, which breaks the cycle: A goes back to 4, and B keeps the 4 that A,
+	 * still waiting for mutex[1], lends it.
+	 *
+	 * Known limitation, not the intended behaviour: H's timeout should already withdraw the 2 from
+	 * both, but each owner is recomputed from its waiters, and in a cycle each one's 2 is held up by
+	 * the other. The 2 goes only when B's timeout breaks the cycle.
+	 */
+	ASSERT_EQUAL_OR_RELEASE(4, prio_waitStep(4));
+	ASSERT_EQUAL_OR_RELEASE(4, prio_get(prio_common.tid[0]));
+	ASSERT_EQUAL_OR_RELEASE(4, prio_get(prio_common.tid[1]));
+	prio_common.step = 5;
+}
+
+
+/*
 ///////////////////////////////////////////////////////////////////////////////////////////////
 */
 
@@ -859,6 +963,7 @@ TEST_GROUP_RUNNER(mutex_priority)
 	RUN_TEST_CASE(mutex_priority, chain_timeout);
 	RUN_TEST_CASE(mutex_priority, waiter_raised);
 	RUN_TEST_CASE(mutex_priority, chain_unlock);
+	RUN_TEST_CASE(mutex_priority, cycle);
 }
 
 
