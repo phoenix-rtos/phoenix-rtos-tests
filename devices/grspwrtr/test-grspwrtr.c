@@ -323,7 +323,7 @@ TEST_GROUP_RUNNER(test_spwrsrv)
 
 void runner(void)
 {
-	// RUN_TEST_GROUP(test_spwrsrv);
+	RUN_TEST_GROUP(test_spwrsrv);
 	RUN_TEST_GROUP(test_spwrtr);
 }
 

@@ -742,6 +742,7 @@ TEST(test_spw, spwSetWrongPort)
 
 	oid = test_getOid(TEST_SPW_PATH1);
 	msg.oid.id = 7;
+	msg.oid.port = oid.port;
 	ispwctl->type = spw_config;
 	ispwctl->task.config.node.addr = 0x55;
 	ispwctl->task.config.node.mask = 0xff;
