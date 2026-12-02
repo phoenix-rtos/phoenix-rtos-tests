@@ -16,10 +16,12 @@
 #include <errno.h>
 #include <limits.h>
 #include <fcntl.h>
+#include <stdint.h>
 #include <string.h>
 #include <stdlib.h>
 #include <unistd.h>
 #include <sys/stat.h>
+#include <sys/wait.h>
 #include <pthread.h>
 
 #include <unity_fixture.h>
@@ -967,6 +969,107 @@ TEST(unistd_file, file_dup2_closed)
 }
 
 
+#define HALFOPEN_FIFO "unistd_file_fifo"
+
+
+static void *halfopen_reader(void *arg)
+{
+	(void)arg;
+	/* blocks until a writer opens the FIFO */
+	return (void *)(intptr_t)open(HALFOPEN_FIFO, O_RDONLY);
+}
+
+
+static int lowest_free_fd(void)
+{
+	int d = dup(fd);
+	close(d);
+	return d;
+}
+
+
+/* Returns NULL if hfd behaves as not open, otherwise what didn't */
+static const char *halfopen_misuse(int hfd)
+{
+	char c;
+	pid_t pid;
+	int status;
+
+	pid = vfork();
+	if (pid == 0) {
+		/* not inherited - hfd is the child's lowest free fd */
+		_exit((dup(fd) == hfd) ? 0 : 1);
+	}
+	if ((pid < 0) || (waitpid(pid, &status, 0) != pid) || !WIFEXITED(status) || (WEXITSTATUS(status) != 0)) {
+		return "inherited by a child";
+	}
+
+	if ((fcntl(hfd, F_GETFD) != -1) || (errno != EBADF)) {
+		return "fcntl";
+	}
+	if ((read(hfd, &c, 1) != -1) || (errno != EBADF)) {
+		return "read";
+	}
+	if ((dup(hfd) != -1) || (errno != EBADF)) {
+		return "dup";
+	}
+	if ((dup2(fd, hfd) != -1) || (errno != EBUSY)) {
+		return "dup2";
+	}
+	if ((close(hfd) != -1) || (errno != EBADF)) {
+		return "close";
+	}
+
+	return NULL;
+}
+
+
+/*
+ * Regression test for the kernel race between posix_open() and other fd
+ * operations (especially posix_clone(), which let a vforked child
+ * unsafely inherit an fd).
+ */
+TEST(unistd_file, file_open_halfopened)
+{
+	pthread_attr_t attr;
+	pthread_t reader;
+	const char *misuse;
+	void *rfd;
+	int hfd, wfd, flags, i;
+
+	if (mkfifo(HALFOPEN_FIFO, S_IRUSR | S_IWUSR) != 0) {
+		TEST_ASSERT_EQUAL_INT(ENOSYS, errno);
+		TEST_IGNORE_MESSAGE("FIFOs not supported");
+	}
+
+	hfd = lowest_free_fd();
+
+	TEST_ASSERT_EQUAL_INT(0, pthread_attr_init(&attr));
+	TEST_ASSERT_EQUAL_INT(0, pthread_attr_setstacksize(&attr, PTHREAD_STACK_MIN + 1024));
+	TEST_ASSERT_EQUAL_INT(0, pthread_create(&reader, &attr, halfopen_reader, NULL));
+	pthread_attr_destroy(&attr);
+
+	/* hfd is half-opened once the reader's open() takes it */
+	for (i = 0; (i < 100) && (lowest_free_fd() == hfd); i++) {
+		usleep(10 * 1000);
+	}
+	misuse = (lowest_free_fd() != hfd) ? halfopen_misuse(hfd) : "the reader didn't block in open()";
+
+	/* wake the reader up before any assertion, so it's not left blocked */
+	wfd = open(HALFOPEN_FIFO, O_WRONLY);
+	pthread_join(reader, &rfd);
+	unlink(HALFOPEN_FIFO);
+
+	flags = fcntl(hfd, F_GETFD);
+	close(hfd);
+	close(wfd);
+
+	TEST_ASSERT_NULL_MESSAGE(misuse, misuse);
+	TEST_ASSERT_EQUAL_INT(hfd, (int)(intptr_t)rfd);
+	TEST_ASSERT_EQUAL_INT(0, flags);
+}
+
+
 TEST_GROUP_RUNNER(unistd_file)
 {
 	RUN_TEST_CASE(unistd_file, file_close);
@@ -1007,6 +1110,8 @@ TEST_GROUP_RUNNER(unistd_file)
 	RUN_TEST_CASE(unistd_file, file_dup2);
 	RUN_TEST_CASE(unistd_file, file_dup2_opened);
 	RUN_TEST_CASE(unistd_file, file_dup2_closed);
+
+	RUN_TEST_CASE(unistd_file, file_open_halfopened);
 }
 
 
