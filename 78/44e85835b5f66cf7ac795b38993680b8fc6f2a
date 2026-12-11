@@ -1,0 +1,29 @@
+sys/mutex/mutex.c
+  s_b2562b154c5f77::t_7bce6d99acb4f5 627-656,659-665,668,672-683,880-895,897-903,905-916,956
+  s_3753f06efbafaf::t_0899cbabb83fc2 402-403,405,463-479,522-545,614,616,618-620,696-700,709-715,730-737,805-806,808,821,854-879,955
+  s_3753f06efbafaf::t_eb4e7351698093 657-658,666-667,669-671,896,904
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7844e85835b5f66cf7ac795b38993680b8fc6f2a",
+  "prompts": {},
+  "sessions": {
+    "s_3753f06efbafaf": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9bf0d1f3-ca6e-4e65-a2d6-7b564488b5fa",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Marek Białowąs <marek.bialowas@phoenix-rtos.com>"
+    },
+    "s_b2562b154c5f77": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3d06d8cc-d657-408a-985a-2d351ff03c32",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Marek Białowąs <marek.bialowas@phoenix-rtos.com>"
+    }
+  }
+}
