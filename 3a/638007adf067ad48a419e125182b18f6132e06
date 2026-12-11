@@ -1,0 +1,19 @@
+mem/test_mmap_file.c
+  s_3753f06efbafaf::t_efcffa45075aa8 43-45,55-57,215-222,516,518,640-750,758-759,770-777,793-799,803,809
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "3a638007adf067ad48a419e125182b18f6132e06",
+  "prompts": {},
+  "sessions": {
+    "s_3753f06efbafaf": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9bf0d1f3-ca6e-4e65-a2d6-7b564488b5fa",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Marek Białowąs <marek.bialowas@phoenix-rtos.com>"
+    }
+  }
+}
