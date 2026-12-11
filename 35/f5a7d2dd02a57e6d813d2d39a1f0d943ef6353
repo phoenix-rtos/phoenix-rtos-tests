@@ -1,0 +1,19 @@
+sys/mutex/mutex.c
+  s_3753f06efbafaf::t_eb4e7351698093 657-658,666-667,669-671,896,904
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "35f5a7d2dd02a57e6d813d2d39a1f0d943ef6353",
+  "prompts": {},
+  "sessions": {
+    "s_3753f06efbafaf": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9bf0d1f3-ca6e-4e65-a2d6-7b564488b5fa",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Marek Białowąs <marek.bialowas@phoenix-rtos.com>"
+    }
+  }
+}
