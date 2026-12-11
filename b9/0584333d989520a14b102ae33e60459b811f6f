@@ -1,0 +1,19 @@
+trunner/harness/plo.py
+  s_765e47931bbd3b::t_0ffceabd22ff58 396-403,410
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "b90584333d989520a14b102ae33e60459b811f6f",
+  "prompts": {},
+  "sessions": {
+    "s_765e47931bbd3b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b5488fb0-c3b2-4169-a518-f492562a7f4e",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Marek Białowąs <marek.bialowas@phoenix-rtos.com>"
+    }
+  }
+}
