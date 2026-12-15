@@ -322,6 +322,39 @@ TEST(meterfs_writeread, reset_file)
 }
 
 
+/* Records filling the file exactly (slot = recordsz + 8 B header divides the file) must not erase the next file. */
+TEST(meterfs_writeread, exact_fit_neighbour)
+{
+	/*
+	 * 4 slots per sector, 8 slots per 2-sector file
+	 * 8 bytes are added as the size of entry_t (the meterfs metadata)
+	 */
+	const size_t recordsz = (fsInfo.sectorsz / 4U) - 8U;
+
+	const char guard[] = "guard";
+	int fd, gfd, i;
+
+	TEST_ASSERT_LESS_OR_EQUAL(sizeof(common.buffBigTX), recordsz);
+
+	fd = common_preallocOpenFile("file0", 2, recordsz, recordsz);
+	gfd = common_preallocOpenFile("guard", 2, sizeof(guard), sizeof(guard)); /* allocated right after file0 */
+	TEST_ASSERT_EQUAL(sizeof(guard), file_write(gfd, guard, sizeof(guard)));
+
+	for (i = 0; i < 17; ++i) { /* two full rounds + wrap */
+		(void)memset(common.buffBigTX, 'a' + i, recordsz);
+		TEST_ASSERT_EQUAL(recordsz, file_write(fd, common.buffBigTX, recordsz));
+		TEST_ASSERT_EQUAL(recordsz, file_read(fd, 0, common.buffBigRX, recordsz));
+		TEST_ASSERT_EQUAL_HEX8_ARRAY(common.buffBigTX, common.buffBigRX, recordsz);
+
+		TEST_ASSERT_EQUAL(sizeof(guard), file_read(gfd, 0, common.buffRec, sizeof(guard)));
+		TEST_ASSERT_EQUAL_HEX8_ARRAY(guard, common.buffRec, sizeof(guard));
+	}
+
+	TEST_ASSERT_EQUAL(0, file_close(gfd));
+	TEST_ASSERT_EQUAL(0, file_close(fd));
+}
+
+
 TEST_GROUP_RUNNER(meterfs_writeread)
 {
 	RUN_TEST_CASE(meterfs_writeread, small_records);
@@ -333,6 +366,7 @@ TEST_GROUP_RUNNER(meterfs_writeread)
 	RUN_TEST_CASE(meterfs_writeread, file_turn_small);
 	RUN_TEST_CASE(meterfs_writeread, reset_file_simple);
 	RUN_TEST_CASE(meterfs_writeread, reset_file);
+	RUN_TEST_CASE(meterfs_writeread, exact_fit_neighbour);
 }
 
 
