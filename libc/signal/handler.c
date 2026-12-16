@@ -725,8 +725,10 @@ TEST(sigaction, handler_recursion_direct)
 TEST(sigaction, handler_recursion_raise)
 {
 	sigset_t set;
-	sigset_t empty;
+	sigset_t empty, blocked;
 	TEST_ASSERT_EQUAL_INT(0, sigemptyset(&empty));
+	TEST_ASSERT_EQUAL_INT(0, sigemptyset(&blocked));
+	TEST_ASSERT_EQUAL_INT(0, sigaddset(&blocked, SIGUSR1));
 
 	struct sigaction act = {
 		.sa_handler = sighandlerReraise,
@@ -736,6 +738,11 @@ TEST(sigaction, handler_recursion_raise)
 
 	TEST_ASSERT_EQUAL_INT(0, sigaction(SIGUSR1, &act, NULL));
 	TEST_ASSERT_EQUAL_INT(0, raise(SIGUSR1));
+	/*
+	 * The signal re-raised in the handler may be delivered at any moment after the handler returns.
+	 * Block it, so the delivery can't happen between checking handler_countdown and entering sigsuspend.
+	 */
+	TEST_ASSERT_EQUAL_INT(0, sigprocmask(SIG_BLOCK, &blocked, NULL));
 	while (handler_countdown > 0) {
 		TEST_ASSERT_EQUAL_INT(-1, sigsuspend(&empty));
 	}
@@ -788,8 +795,10 @@ TEST(sigaction, sigaction_in_handler_handle)
 
 TEST(sigaction, sigaction_in_handler_handle_reraise)
 {
-	sigset_t empty;
+	sigset_t empty, blocked;
 	TEST_ASSERT_EQUAL_INT(0, sigemptyset(&empty));
+	TEST_ASSERT_EQUAL_INT(0, sigemptyset(&blocked));
+	TEST_ASSERT_EQUAL_INT(0, sigaddset(&blocked, SIGUSR1));
 
 	handler_sigaction.sa_handler = sighandler;
 	handler_sigaction.sa_flags = 0;
@@ -801,6 +810,11 @@ TEST(sigaction, sigaction_in_handler_handle_reraise)
 	};
 	TEST_ASSERT_EQUAL_INT(0, sigaction(SIGUSR1, &action, NULL));
 	TEST_ASSERT_EQUAL_INT(0, raise(SIGUSR1));
+	/*
+	 * The signal re-raised in the handler may be delivered at any moment after the handler returns.
+	 * Block it, so the delivery can't happen between checking handler_haveSignal and entering sigsuspend.
+	 */
+	TEST_ASSERT_EQUAL_INT(0, sigprocmask(SIG_BLOCK, &blocked, NULL));
 	if (handler_haveSignal == 0u) {
 		TEST_ASSERT_EQUAL_INT(-1, sigsuspend(&empty));
 	}
