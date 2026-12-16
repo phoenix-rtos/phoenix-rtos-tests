@@ -1,10 +1,11 @@
 from pathlib import Path
-from typing import Optional, Sequence, TextIO
+from typing import List, Optional, Sequence, TextIO, Tuple
 
 from trunner.ctx import TestContext
 from trunner.dut import Dut, SerialDut
 from trunner.host import Host
 from trunner.harness import (
+    IntermediateHarness,
     PloHarness,
     PloRamSyspageLoader,
     ShellHarness,
@@ -15,7 +16,7 @@ from trunner.harness import (
     FlashError,
 )
 from trunner.tools import PyocdProcess, PyocdError
-from trunner.types import AppOptions, FileOptions, TestOptions
+from trunner.types import AppOptions, FileOptions, TestOptions, TestResult, TestStage
 from .base import TargetBase, find_port
 
 
@@ -55,32 +56,67 @@ class MCXN947SyspageLoader(PloRamSyspageLoader):
         super().__init__(dut, apps, files, root_dir)
         self.app_host_dir = app_host_dir
 
-    def __call__(self) -> None:
+    def _files_offset(self) -> int:
+        offset = self.load_offset
+        for app in self.apps:
+            offset += self._aligned_size(self.app_host_dir / Path(app.file))
+        return offset
+
+    def _ram_images(self) -> List[Tuple[Path, int]]:
+        """Returns (host path, RAM address) of every app binary and file blob, in syspage order."""
+        images = []
         offset = self.load_offset
 
-        apps_offset = offset
         for app in self.apps:
-            path = self.app_host_dir / Path(app.file)
-            PyocdProcess(
-                target="mcxn947",
-                extra_args=["--format=bin", "--no-reset", "-Oconnect_mode=halt", "-Oenable_multicore_debug=True"],
-                cwd=self.app_host_dir,
-            ).load(load_file=app.file, load_offset=self.ram_addr + offset)
+            path = (self.app_host_dir / Path(app.file)).resolve()
+            images.append((path, self.ram_addr + offset))
             offset += self._aligned_size(path)
 
-        files_offset = offset
         for f in self.files:
-            path = self._root_dir / Path(f.file).relative_to("/")
-            PyocdProcess(target="mcxn947", extra_args=["--format=bin", "--no-reset"], cwd=self._root_dir).load(
-                load_file=str(Path(f.file).relative_to("/")), load_offset=self.ram_addr + offset
-            )
-
+            path = (self._root_dir / Path(f.file).relative_to("/")).resolve()
+            images.append((path, self.ram_addr + offset))
             offset += self._aligned_size(path)
 
-        self.enter_bootloader()
+        return images
 
-        self._register_apps_in_plo(apps_offset, self.app_host_dir)
-        self._register_files_in_plo(files_offset)
+    def write_to_ram_and_reset(self) -> None:
+        """Writes app binaries and file blobs into the target RAM and resets it, in one pyocd session."""
+        commands, expected = [], []
+        for path, addr in self._ram_images():
+            commands.append(f"loadmem {addr:#x} {path}")
+            expected.append(f"Loaded {path.stat().st_size} bytes to 0x{addr:08x}")
+
+        commands.append("reset")
+        expected.append("Resetting target")
+
+        PyocdProcess(
+            target="mcxn947",
+            extra_args=[
+                "-Oconnect_mode=halt",
+                "-Oresume_on_disconnect=True",
+                "-Oenable_multicore_debug=True",
+            ],
+        ).commander(commands, expected)
+
+    def __call__(self) -> None:
+        """Registers binaries already written to RAM in plo (plo prompt must be active)."""
+        self._register_apps_in_plo(self.load_offset, self.app_host_dir)
+        self._register_files_in_plo(self._files_offset())
+
+
+class MCXN947RamWriterHarness(IntermediateHarness):
+    """Writes test binaries into RAM and resets the target before entering plo."""
+
+    def __init__(self, loader: MCXN947SyspageLoader, dut: Dut):
+        super().__init__()
+        self.loader = loader
+        self.dut = dut
+
+    def __call__(self, result: TestResult) -> TestResult:
+        result.set_stage(TestStage.FLASH)
+        self.loader.write_to_ram_and_reset()
+        self.dut.clear_buffer()
+        return self.next_harness(result)
 
 
 class MCXN94xTarget(TargetBase):
@@ -132,21 +168,23 @@ class MCXN94xTarget(TargetBase):
     def build_test(self, test: TestOptions):
         builder = HarnessBuilder()
 
-        if test.should_reboot:
+        syspage_loader = None
+        if test.bootloader is not None and (test.bootloader.apps or test.bootloader.files):
+            syspage_loader = MCXN947SyspageLoader(
+                dut=self.dut,
+                apps=test.bootloader.apps,
+                app_host_dir=self.root_dir() / test.shell.path,
+                files=test.bootloader.files,
+                root_dir=self.root_dir(),
+            )
+
+        if syspage_loader is not None:
+            builder.add(MCXN947RamWriterHarness(syspage_loader, self.dut))
+
+        elif test.should_reboot:
             builder.add(RebooterHarness(self.rebooter))
 
         if test.bootloader is not None:
-            syspage_loader = None
-
-            if test.bootloader.apps or test.bootloader.files:
-                syspage_loader = MCXN947SyspageLoader(
-                    dut=self.dut,
-                    apps=test.bootloader.apps,
-                    app_host_dir=self.root_dir() / test.shell.path,
-                    files=test.bootloader.files,
-                    root_dir=self.root_dir(),
-                )
-
             builder.add(PloHarness(self.dut, syspage_loader=syspage_loader))
 
         if test.shell is not None:
