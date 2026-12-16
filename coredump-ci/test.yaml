@@ -1,0 +1,44 @@
+# Coredump CI smoke test
+#
+# Makes sure coredump_server is running, crashes test-coredump-ci and prints the captured dump.
+# The dump isn't decoded on CI - it's meant to be verified manually.
+# Requires the project built with COREDUMP_SUPPORT=y.
+test:
+  targets:
+    # sparcv8leon-generic-qemu is an experimental trunner target - it's run only when listed explicitly
+    include: [sparcv8leon-generic-qemu]
+
+  tests:
+    - name: crash-abort
+      harness: coredump_ci.py
+      targets:
+        # These use the server built into the multi driver - see crash-abort-builtin
+        exclude: [
+          armv7m7-imxrt106x-evk,
+          armv7m7-imxrt117x-evk,
+          armv7m4-stm32l4x6-nucleo,
+          armv8m55-stm32n6-nucleo,
+        ]
+      # NOMMU targets load both programs to syspage, they're started by the harness
+      load:
+        - app: test-coredump-ci
+          exec: false
+        - app: coredump_server
+          exec: false
+
+    # Kernel accepts only one coredump server - the one built into imxrt-multi/stm32l4-multi waits for crashes from
+    # boot, standalone coredump_server isn't needed (and doesn't fit into stm32l4x6 app loading area with the test app)
+    - name: crash-abort-builtin
+      harness: coredump_ci.py
+      kwargs:
+        builtin_server: true
+      targets:
+        value: [
+          armv7m7-imxrt106x-evk,
+          armv7m7-imxrt117x-evk,
+          armv7m4-stm32l4x6-nucleo,
+          armv8m55-stm32n6-nucleo,
+        ]
+      load:
+        - app: test-coredump-ci
+          exec: false
