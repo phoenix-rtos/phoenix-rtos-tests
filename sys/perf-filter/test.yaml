@@ -1,0 +1,7 @@
+test:
+    tests:
+        - name: perf-filter
+          harness: test-perf-filter.py
+          targets:
+              # needs fork() and memory-backed kernel tracing
+              value: [ia32-generic-qemu, riscv64-generic-qemu]
