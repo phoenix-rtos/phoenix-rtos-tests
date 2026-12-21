@@ -16,5 +16,5 @@ test:
         - name: trace-to-file
           harness: test-trace-to-file.py
           targets:
-              # only for QEMU targets with MBR
+              # needs a sufficiently large writable /tmp and memory-backed kernel tracing
               value: [ia32-generic-qemu, riscv64-generic-qemu]
