@@ -14,6 +14,7 @@
 #
 
 import functools
+import os
 import re
 from collections import namedtuple
 
@@ -253,6 +254,45 @@ def ls_simple(pexpect_proc, dir=""):
             files.append(file)
 
     return files
+
+
+HD_LINE = re.compile(r"([0-9a-f]{8})  ((?:[0-9a-f]{2} {1,2})+)")
+
+
+def read_file(pexpect_proc, path, timeout=-1):
+    """Returns the contents of a file on the target as bytes through `hd` on serial console"""
+
+    # FIXME: hd is quite inefficient, use better encoding (base64?)
+    _send(pexpect_proc, f"hd {path}")
+
+    data = bytearray()
+    while True:
+        idx = pexpect_proc.expect([PROMPT, rf"([^\r\n]*){EOL}"], timeout=timeout)
+        if idx == 0:
+            break
+
+        line = pexpect_proc.match.group(1)
+        match = HD_LINE.match(line)
+        if match is not None:
+            offset = int(match.group(1), 16)
+            assert offset == len(data), f"hd output of {path} lost data at offset {len(data):#x}: {line}"
+            data += bytes.fromhex(match.group(2).replace(" ", ""))
+        elif re.fullmatch(r"[0-9a-f]{8}", line):
+            # The last line is the file size
+            assert int(line, 16) == len(data), f"hd output of {path} lost data at the end"
+
+    assert_cmd_successed(pexpect_proc)
+    return bytes(data)
+
+
+def fetch_dir(pexpect_proc, target_dir, host_dir):
+    """Copies the files of a target directory (without subdirectories) to host_dir"""
+    os.makedirs(host_dir, exist_ok=True)
+    for f in ls(pexpect_proc, target_dir):
+        if not f.is_dir:
+            data = read_file(pexpect_proc, f"{target_dir}/{f.name}")
+            with open(os.path.join(host_dir, f.name), "wb") as out:
+                out.write(data)
 
 
 def get_commands(pexpect_proc):
