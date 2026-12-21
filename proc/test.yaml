@@ -13,6 +13,10 @@ test:
                 ia32-generic-qemu,
               ]
 
+        - name: test_gettid
+          type: unity
+          execute: test_gettid
+
         - name: test_priority
           load:
             - app: test_priority
