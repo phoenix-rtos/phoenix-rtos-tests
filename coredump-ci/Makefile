@@ -12,3 +12,9 @@ LOCAL_SRCS := test-coredump-ci.c
 LOCAL_CFLAGS := -fno-omit-frame-pointer -fno-optimize-sibling-calls
 
 include $(binary.mk)
+
+NAME := test-coredump-ram
+LOCAL_SRCS := test-coredump-ram.c
+LIBS := libcoredumpsrv
+
+include $(binary.mk)

@@ -1,0 +1,350 @@
+# Coredump server tests
+#
+# Requires the project built with COREDUMP_SUPPORT=y (tests are skipped otherwise). See coredump_tools.py for the test
+# flow.
+#
+# NOMMU targets load test-coredump and coredump_server to syspage, both are started by the harness.
+
+# Kernel accepts a single server. These targets have one built into the multi driver, so the other servers can't be used
+# there (and coredump_server doesn't fit into stm32l4x6 app loading area with test-coredump).
+.own-server: &own-server
+  exclude: [
+    armv7m7-imxrt106x-evk,
+    armv7m7-imxrt117x-evk,
+    armv7m4-stm32l4x6-nucleo,
+    armv8m55-stm32n6-nucleo,
+  ]
+
+.load: &load
+  - app: test-coredump
+    exec: false
+  - app: coredump_server
+    exec: false
+    targets: *own-server
+
+.load-ram: &load-ram
+  - app: test-coredump
+    exec: false
+  - app: test-ramdump
+    exec: false
+    targets: *own-server
+
+test:
+  targets:
+    # sparcv8leon-generic-qemu is an experimental trunner target - it's run only when listed explicitly
+    include: [sparcv8leon-generic-qemu]
+
+  tests:
+    # Single thread crashes
+    - name: crash-abort
+      harness: test-crash.py
+      kwargs: {case: abort}
+      load: *load
+
+    - name: crash-segv
+      harness: test-crash.py
+      kwargs: {case: segv}
+      load: *load
+
+    - name: crash-trap
+      harness: test-crash.py
+      kwargs: {case: trap}
+      load: *load
+
+    - name: crash-regs
+      harness: test-crash.py
+      kwargs: {case: regs}
+      load: *load
+
+    - name: crash-recurse
+      harness: test-crash.py
+      kwargs: {case: recurse, depth: 12}
+      load: *load
+
+    # Multithreaded crashes: s/m/c - worker in a syscall, p - preempted worker, e - ended worker,
+    # x - crashing worker, a - simultaneously crashing workers
+    - name: threads-syscall
+      harness: test-threads.py
+      kwargs: {case: main, spec: smc}
+      load: *load
+
+    - name: threads-preempted
+      harness: test-threads.py
+      kwargs: {case: main, spec: pp}
+      load: *load
+
+    - name: threads-mixed
+      harness: test-threads.py
+      kwargs: {case: main, spec: espmecs}
+      load: *load
+
+    - name: threads-worker-crash
+      harness: test-threads.py
+      kwargs: {case: worker, spec: sxp}
+      load: *load
+
+    - name: threads-simultaneous
+      harness: test-threads.py
+      kwargs: {case: simultaneous, spec: aaas}
+      load: *load
+
+    # Unusual stacks of the crashed thread
+    # SP in the middle of the stack - basic and extended (FPU used) exception frame on Cortex-M
+    - name: stack-aligned
+      harness: test-stack.py
+      kwargs: {case: crash, kind: aligned}
+      load: *load
+
+    - name: stack-aligned-fp
+      harness: test-stack.py
+      kwargs: {case: crash, kind: aligned-fp}
+      load: *load
+
+    # SP breaking ABI alignment - exception frame is padded on Cortex-M
+    - name: stack-misaligned
+      harness: test-stack.py
+      kwargs: {case: crash, kind: misaligned}
+      load: *load
+
+    - name: stack-misaligned-fp
+      harness: test-stack.py
+      kwargs: {case: crash, kind: misaligned-fp}
+      load: *load
+
+    # SP outside of the thread stack - the whole stack is dumped
+    - name: stack-zero
+      harness: test-stack.py
+      kwargs: {case: crash, kind: zero}
+      load: *load
+
+    - name: stack-wild
+      harness: test-stack.py
+      kwargs: {case: crash, kind: wild}
+      load: *load
+
+    - name: stack-top
+      harness: test-stack.py
+      kwargs: {case: crash, kind: top}
+      load: *load
+
+    - name: stack-guard
+      harness: test-stack.py
+      kwargs: {case: crash, kind: guard}
+      load: *load
+
+    - name: stack-pivot
+      harness: test-stack.py
+      kwargs: {case: crash, kind: pivot}
+      load: *load
+
+    # Stack inside of a bigger memory segment
+    - name: stack-bss
+      harness: test-stack.py
+      kwargs: {case: crash, kind: bss}
+      load: *load
+
+    # Unusual stacks of other threads: f/u/U - preempted, F/k/K - in a syscall (FPU used / misaligned SP / both)
+    - name: stack-threads-preempted
+      harness: test-stack.py
+      kwargs: {case: workers, spec: pfuU}
+      load: *load
+
+    - name: stack-threads-syscall
+      harness: test-stack.py
+      kwargs: {case: workers, spec: sFkK}
+      load: *load
+
+    # Dumped content settings
+    - name: mem-scope-none
+      harness: test-options.py
+      kwargs: {case: mem-scope, scope: NONE}
+      load: *load
+
+    - name: mem-scope-exc-stack
+      harness: test-options.py
+      kwargs: {case: mem-scope, scope: EXC_STACK}
+      load: *load
+
+    - name: mem-scope-all-stacks
+      harness: test-options.py
+      kwargs: {case: mem-scope, scope: ALL_STACKS}
+      load: *load
+
+    - name: mem-scope-all
+      harness: test-options.py
+      kwargs: {case: mem-scope, scope: ALL}
+      load: *load
+
+    - name: max-threads-1
+      harness: test-options.py
+      kwargs: {case: max-threads, n: 1}
+      load: *load
+
+    - name: max-threads-3
+      harness: test-options.py
+      kwargs: {case: max-threads, n: 3}
+      load: *load
+
+    - name: max-threads-unlimited
+      harness: test-options.py
+      kwargs: {case: max-threads, n: 0}
+      load: *load
+
+    - name: max-stack-size
+      harness: test-options.py
+      kwargs: {case: max-stack-size, size: 1024}
+      load: *load
+
+    - name: fp-context
+      harness: test-options.py
+      kwargs: {case: fp-context}
+      load: *load
+
+    - name: mem-chunk-unlimited
+      harness: test-options.py
+      kwargs: {case: mem-chunk, chunk: 0}
+      load: *load
+
+    # Not page aligned chunks
+    - name: mem-chunk-small
+      harness: test-options.py
+      kwargs: {case: mem-chunk, chunk: 100}
+      load: *load
+
+    # Settings interface
+    - name: settings-runtime
+      harness: test-options.py
+      kwargs: {case: runtime-set}
+      load: *load
+
+    - name: settings-server-args
+      harness: test-options.py
+      kwargs: {case: server-args}
+      load: *load
+
+    - name: settings-invalid
+      harness: test-options.py
+      kwargs: {case: invalid-settings}
+      load: *load
+
+    - name: outputs-disabled
+      harness: test-options.py
+      kwargs: {case: outputs-disabled}
+      load: *load
+
+    # FILE output (targets with rootfs)
+    - name: file-resend
+      harness: test-file.py
+      kwargs: {case: resend}
+      load: *load
+
+    - name: file-console-identical
+      harness: test-file.py
+      kwargs: {case: identical}
+      load: *load
+
+    - name: file-per-output
+      harness: test-file.py
+      kwargs: {case: per-output}
+      load: *load
+
+    - name: file-max-files
+      harness: test-file.py
+      kwargs: {case: max-files}
+      load: *load
+
+    - name: file-resend-errors
+      harness: test-file.py
+      kwargs: {case: resend-errors}
+      load: *load
+
+    # RAM output - test-ramdump is the server, its restart simulates reboot
+    - name: ram-resend
+      harness: test-ram.py
+      kwargs: {case: resend, order: ram-first}
+      load: *load-ram
+
+    - name: ram-resend-console-first
+      harness: test-ram.py
+      kwargs: {case: resend, order: console-first}
+      load: *load-ram
+
+    - name: ram-identical
+      harness: test-ram.py
+      kwargs: {case: identical}
+      load: *load-ram
+
+    - name: ram-last-only
+      harness: test-ram.py
+      kwargs: {case: last-only}
+      load: *load-ram
+
+    - name: ram-settings
+      harness: test-ram.py
+      kwargs: {case: settings}
+      load: *load-ram
+
+    - name: ram-too-small
+      harness: test-ram.py
+      kwargs: {case: too-small}
+      load: *load-ram
+
+    - name: ram-corrupted
+      harness: test-ram.py
+      kwargs: {case: corrupted}
+      load: *load-ram
+
+    - name: ram-resend-error
+      harness: test-ram.py
+      kwargs: {case: resend-error}
+      load: *load-ram
+
+    - name: ram-register
+      harness: test-ram.py
+      kwargs: {case: register}
+      load: *load-ram
+
+    # Server lifecycle and the kernel queue of crashed processes
+    - name: server-crash-before-start
+      harness: test-server.py
+      kwargs: {case: crash-before-server}
+      load: *load
+      # Crashed process held by the kernel can't be recovered if the test fails
+      reboot: True
+
+    - name: server-queue-full
+      harness: test-server.py
+      kwargs: {case: queue-full}
+      load: *load
+      reboot: True
+
+    - name: server-restart
+      harness: test-server.py
+      kwargs: {case: restart}
+      load: *load
+
+    - name: server-second-instance
+      harness: test-server.py
+      kwargs: {case: second-instance}
+      load: *load
+
+    # Crashes caused by signals sent by another process
+    - name: signal-quit
+      harness: test-server.py
+      kwargs: {case: signal, signal: QUIT}
+      load: *load
+
+    - name: signal-segv
+      harness: test-server.py
+      kwargs: {case: signal, signal: SEGV}
+      load: *load
+
+    - name: signal-term
+      harness: test-server.py
+      kwargs: {case: signal-no-dump, signal: TERM}
+      load: *load
+
+    - name: signal-kill
+      harness: test-server.py
+      kwargs: {case: signal-no-dump, signal: KILL}
+      load: *load

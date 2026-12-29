@@ -156,6 +156,12 @@ class ConfigParser:
         file_basenames = set()
 
         for item in load_items:
+            # Optional filter in the format of test targets, by default the item is loaded on every target of the test
+            if self.ctx.target.name not in self._build_targets(
+                {"value": [self.ctx.target.name], **item.get("targets", {})}
+            ):
+                continue
+
             if "app" in item:
                 apps_to_load.append(self._parse_app(item))
             elif "file" in item:

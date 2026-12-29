@@ -6,7 +6,7 @@
  * coredump-ci - dummy program crashing in a known state
  *
  * The dump is only printed by CI, known values below allow to verify it manually
- * (with host coredump_parser and GDB).
+ * (with gdb-phoenix-core.py and GDB).
  *
  * Copyright 2026 Phoenix Systems
  * Author: Jakub Klimek

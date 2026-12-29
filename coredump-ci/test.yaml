@@ -42,3 +42,55 @@ test:
       load:
         - app: test-coredump-ci
           exec: false
+
+    # RAM output: the dump has to survive a real reboot. Uses its own server and memory selected per target in
+    # coredump_ram.py.
+
+    # Reset by the CI host in the same way as before tests (NRST or debugger)
+    - name: ram-reset
+      harness: coredump_ram.py
+      kwargs:
+        method: reset
+      reboot: true
+      targets:
+        value: [
+          armv7a7-imx6ull-evk,
+          armv7a9-zynq7000-zedboard,
+          armv8m33-mcxn94x-frdm,
+          armv8m33-mcxn94x-frdm_cpu1,
+        ]
+      load:
+        - app: test-coredump-ram
+          exec: false
+
+    # The same with the server built into the multi driver and the memory reserved for it in plo script
+    - name: ram-reset-builtin
+      harness: coredump_ram.py
+      kwargs:
+        method: builtin
+      reboot: true
+      targets:
+        value: [
+          armv7m7-imxrt106x-evk,
+          armv7m7-imxrt117x-evk,
+          armv7m4-stm32l4x6-nucleo,
+        ]
+      load:
+        - app: test-coredump-ci
+          exec: false
+
+    # Reset by the system itself. Only targets with rootfs - others need plo to load the program again. Emulated targets
+    # which keep RAM when the guest resets are here to check the test itself (trunner reboots them by restarting QEMU).
+    - name: ram-software-reboot
+      harness: coredump_ram.py
+      kwargs:
+        method: software
+      reboot: true
+      targets:
+        # TODO: add armv7a7-imx6ull-evk when fixed - it hangs in reboot(). Probably i.MX6 errata ERR004346: kernel requests
+        # the watchdog reset with a single write, which may be missed
+        value: [
+          armv7a9-zynq7000-zedboard,
+          armv7a9-zynq7000-qemu,
+          ia32-generic-qemu,
+        ]
