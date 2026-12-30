@@ -1,0 +1,14 @@
+test:
+  tests:
+    # IPC latency baseline (msgSend -> msgRecv one-way + round trip), see README.md.
+    # Always passes when all iterations complete - it is a measurement, results are
+    # printed as "IPC_BENCH ..." lines in the runner output.
+    - name: bench
+      harness: ipc_latency.py
+      execute: test-ipc-latency
+      load:
+        # "io" map: the benchmark reads a hardware timer (TIM2) from user space
+        - app: test-ipc-latency
+          dmap: "ram;io"
+      targets:
+        value: [armv7m4-stm32l4x6-nucleo]

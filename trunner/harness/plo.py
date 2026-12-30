@@ -393,13 +393,21 @@ class PloRamSyspageLoader(TerminalHarness, PloInterface):
         offset = (self.page_sz - sz) % self.page_sz
         return sz + offset
 
+    def _app_dmaps(self, app: AppOptions) -> str:
+        """Returns data maps for the app: ``destination_map`` by default.
+
+        A test may request more maps in its load section (e.g. ``dmap: "ram;io"`` for direct
+        access to peripherals) if the list starts with ``destination_map``.
+        """
+        return app.dmap if app.dmap.split(";")[0] == self.destination_map else self.destination_map
+
     def _register_apps_in_plo(self, offset: int, app_host_dir: Path) -> int:
         """Registers app binaries in syspage at the given memory offset. Returns updated offset."""
         for app in self.apps:
             path = app_host_dir / Path(app.file)
             sz = path.stat().st_size
             self.alias(app.file, offset=offset, size=sz)
-            self.app(self.source_device, app.file, self.destination_map, self.destination_map)
+            self.app(self.source_device, app.file, self.destination_map, self._app_dmaps(app))
             offset += self._aligned_size(path)
         return offset
 
