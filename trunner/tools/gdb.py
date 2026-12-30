@@ -3,7 +3,7 @@ import signal
 import socket
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Optional, Union, List, TextIO
+from typing import Optional, Union, List, Sequence, TextIO
 
 import pexpect
 
@@ -340,3 +340,32 @@ class PyocdProcess:
 
     def reset(self):
         self._spawn(args=["reset", "--target", self.target, "-v"], end_message="Done.")
+
+    def commander(self, commands: Sequence[str], expected: Sequence[str] = (), timeout: int = 60):
+        """Runs commands in a single `pyocd commander` session."""
+        args = ["commander", "--target", self.target, "-v"]
+        for cmd in commands:
+            args.extend(["-c", cmd])
+
+        if self.extra_args:
+            args.extend(self.extra_args)
+
+        try:
+            self.proc = pexpect.spawn("pyocd", args, encoding="ascii", logfile=self.host_log, cwd=self.cwd)
+            self.proc.expect_exact(f"Target type is {self.target}", timeout=timeout)
+
+            for msg in expected:
+                if self.proc.expect_exact([msg, "Error:"], timeout=timeout) == 1:
+                    self.proc.expect(pexpect.EOF, timeout=timeout)
+                    raise PyocdError(f"pyocd command failed, expected: {msg}", output=self.host_log.getvalue())
+
+            if self.proc.expect([pexpect.EOF, "Error:"], timeout=timeout) == 1:
+                self.proc.expect(pexpect.EOF, timeout=timeout)
+                raise PyocdError("pyocd command failed", output=self.host_log.getvalue())
+
+        except pexpect.TIMEOUT as e:
+            self.output = self.host_log.getvalue()
+            raise PyocdError("pyocd commander timed out", output=self.output) from e
+
+        finally:
+            self._close()
